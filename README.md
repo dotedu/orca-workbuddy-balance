@@ -8,7 +8,7 @@
 
 ## 安装
 
-需要 **macOS** 和 **Orca 1.4.291 或更新版本**。在 Orca 的「设置 → 插件」中搜索 **WorkBuddy 积分余额**，也可以在终端运行：
+需要 **Orca 1.4.291 或更新版本**，支持 **macOS、Windows、Linux**（与 Orca 桌面端支持的平台一致）。在 Orca 的「设置 → 插件」中搜索 **WorkBuddy 积分余额**，也可以在终端运行：
 
 ```sh
 orca plugin install chengzi0103/orca-workbuddy-balance
@@ -17,6 +17,8 @@ orca plugin install chengzi0103/orca-workbuddy-balance
 Orca 会显示安装权限，确认后即可启用。
 
 ## 开启后台刷新
+
+这一步在所有平台上都一样，也是本插件的**主数据源**：它走 Orca 内置浏览器标签页里的同源请求，不依赖任何操作系统 API。
 
 1. 在 Orca 浏览器中创建一个独立的浏览器配置文件，名称设为 **WorkBuddy 积分**。
 2. 使用该配置文件打开 [WorkBuddy 套餐与用量](https://www.workbuddy.cn/profile/plans-usage)，登录自己的 WorkBuddy 账号。
@@ -30,7 +32,32 @@ orca tab create --profile "$profile_id" --worktree '<工作区选择器>' \
   --url 'https://www.workbuddy.cn/profile/plans-usage' --focus
 ```
 
+Windows 的 PowerShell 通常没有 `jq`，可用内置的 `ConvertFrom-Json` 代替：
+
+```powershell
+$profileId = (orca tab profile create --label 'WorkBuddy 积分' --scope isolated --json | ConvertFrom-Json).result.profile.id
+orca tab create --profile $profileId --worktree '<工作区选择器>' `
+  --url 'https://www.workbuddy.cn/profile/plans-usage' --focus
+```
+
 如果网页不可用，插件也可以读取 WorkBuddy 桌面端「设置 → 套餐与积分」上显示的余额。两个来源都不可用时，状态栏将保留的余额标为「上次」。网页会话过期时，在同一标签页重新登录即可。
+
+## 平台差异
+
+| 能力 | macOS | Windows / Linux |
+| --- | --- | --- |
+| 官网标签页后台刷新（主） | ✅ | ✅ 完全一致 |
+| 桌面端「总剩余积分」读取（备用） | ✅ 通过 `com.tencent.workbuddy.mac` + 辅助功能树 | ⚠️ 尽力而为 |
+| 状态栏显示、本地缓存 | ✅ | ✅ |
+
+插件不再按 `process.platform` 提前退出。桌面端备用读取会先用 `orca computer list-apps` 自动查找 WorkBuddy 应用，再尝试用名称匹配；解析辅助功能树时同时兼容 macOS 的 `credits-usage` 容器格式和 Windows UI Automation 的通用文本格式。
+
+需要注意：
+
+- Windows 上 `orca computer` 走 **UI Automation**，需要授予 Orca Computer Use 无障碍权限；Electron 应用的 UIA 树常常比 macOS 的 AX 树更浅，`credits-usage` 这类 AXIdentifier 一般不存在，所以备用源**不保证成功**。
+- 原版写死的 `--app com.tencent.workbuddy.mac` 是 macOS bundle ID，在 Windows 上无效，现已改为自动发现 + 候选名称回退。
+- 原版写死的 `Orca.app/Contents/Resources` CLI 路径在 Windows 上无效，现改为 `process.resourcesPath` + `%LOCALAPPDATA%` / `%ProgramFiles%` 候选，并支持用环境变量 `ORCA_CLI` 手动指定 CLI 路径。找不到内置 CLI 时回退到 PATH 中的 `orca.exe`（Windows）或 `orca`。
+- 桌面端读取不可用时会自动冷却 5 分钟，不会每分钟反复重试拖慢刷新。**只要配置好「开启后台刷新」的官网标签页，Windows 上的功能与 macOS 没有区别。**
 
 ## 在 Orca 聊天中使用 CodeBuddy（可选）
 

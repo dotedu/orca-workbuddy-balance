@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "workbuddy-balance",
   "name": "WorkBuddy 积分余额（社区版）",
-  "version": "0.2.1",
-  "description": "在 macOS 的 Orca 状态栏显示 WorkBuddy 总剩余积分。通过 Orca 内已登录的官网标签页后台刷新。",
+  "version": "0.3.0",
+  "description": "在 Orca 状态栏显示 WorkBuddy 总剩余积分。通过 Orca 内已登录的官网标签页后台刷新，支持 macOS / Windows / Linux。",
   "author": { "name": "chengzi0103" },
   "repository": "https://github.com/chengzi0103/orca-workbuddy-balance",
   "license": "MIT",
@@ -15,7 +15,7 @@
     "statusBarItems": [{
       "id": "balance",
       "text": "WorkBuddy 积分待读取",
-      "tooltip": "在 Orca 的 WorkBuddy 积分标签页登录官网，或打开桌面端的套餐与积分。",
+      "tooltip": "在 Orca 的 WorkBuddy 积分标签页登录官网；macOS 也可读取桌面端的套餐与积分。",
       "icon": "gauge"
     }]
   }

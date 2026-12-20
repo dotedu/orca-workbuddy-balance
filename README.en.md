@@ -8,7 +8,7 @@ This is a community project and is unaffiliated with Tencent WorkBuddy or Orca.
 
 ## Install
 
-Requires **macOS** and **Orca 1.4.291 or later**. Search for **WorkBuddy 积分余额** under **Settings → Plugins** in Orca, or run the following command.
+Requires **Orca 1.4.291 or later** on **macOS, Windows, or Linux** (the same platforms Orca supports). Search for **WorkBuddy 积分余额** under **Settings → Plugins** in Orca, or run the following command.
 
 ```sh
 orca plugin install chengzi0103/orca-workbuddy-balance
@@ -17,6 +17,8 @@ orca plugin install chengzi0103/orca-workbuddy-balance
 Review the permissions in Orca and confirm to enable the plugin.
 
 ## Enable background refresh
+
+This step is identical on every platform and is the plugin's **primary source**: a same-origin request inside Orca's built-in browser tab, with no OS-specific APIs involved.
 
 1. Create an isolated browser profile in Orca named **WorkBuddy 积分**. Use this exact name.
 2. In that profile, open [WorkBuddy Plans & Usage](https://www.workbuddy.cn/profile/plans-usage) and sign in to your WorkBuddy account.
@@ -30,7 +32,32 @@ orca tab create --profile "$profile_id" --worktree '<workspace-selector>' \
   --url 'https://www.workbuddy.cn/profile/plans-usage' --focus
 ```
 
+`jq` is usually absent on Windows PowerShell; use the built-in `ConvertFrom-Json` instead:
+
+```powershell
+$profileId = (orca tab profile create --label 'WorkBuddy 积分' --scope isolated --json | ConvertFrom-Json).result.profile.id
+orca tab create --profile $profileId --worktree '<workspace-selector>' `
+  --url 'https://www.workbuddy.cn/profile/plans-usage' --focus
+```
+
 If the website is unavailable, the plugin can read the balance shown under **Settings → Plans & Credits** in the WorkBuddy desktop app. If both sources are unavailable, the status bar marks the saved balance with **上次** (last read). If the website session expires, sign in again in the same tab.
+
+## Platform notes
+
+| Capability | macOS | Windows / Linux |
+| --- | --- | --- |
+| Website tab refresh (primary) | ✅ | ✅ Identical |
+| Desktop "总剩余积分" reading (fallback) | ✅ via `com.tencent.workbuddy.mac` + accessibility tree | ⚠️ Best effort |
+| Status bar and local cache | ✅ | ✅ |
+
+The plugin no longer exits early based on `process.platform`. The desktop fallback first discovers the WorkBuddy app via `orca computer list-apps`, then tries name-based selectors; tree parsing accepts both the macOS `credits-usage` container format and generic Windows UI Automation text.
+
+Caveats:
+
+- On Windows, `orca computer` uses **UI Automation** and needs Accessibility permission for Orca Computer Use. Electron apps often expose a shallower UIA tree than macOS AX, and AXIdentifiers such as `credits-usage` usually do not exist, so the fallback is **not guaranteed** to work.
+- The original hardcoded `--app com.tencent.workbuddy.mac` is a macOS bundle ID, invalid on Windows. It is now auto-discovered with candidate-name fallbacks.
+- The original hardcoded `Orca.app/Contents/Resources` CLI path is macOS-only. It now uses `process.resourcesPath` plus `%LOCALAPPDATA%` / `%ProgramFiles%` candidates, and honors an `ORCA_CLI` environment variable to override the CLI path. When no bundled CLI is found it falls back to `orca.exe` (Windows) or `orca` on PATH.
+- A failed desktop lookup is cooled down for 5 minutes instead of retrying every minute. **With the website tab configured, behaviour on Windows is identical to macOS.**
 
 ## Use CodeBuddy in Orca chat (optional)
 
