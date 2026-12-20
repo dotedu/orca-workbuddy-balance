@@ -37,14 +37,39 @@ function resolveOrcaCli() {
 const orcaCli = resolveOrcaCli()
 
 const label = '总剩余积分'
-const billingPage = 'https://www.workbuddy.cn/profile/plans-usage'
-const profileLabel = 'WorkBuddy 积分'
+const defaultBillingPage = 'https://www.workbuddy.cn/profile/plans-usage'
+const defaultProfileName = 'WorkBuddy 积分'
+const defaultRefreshSeconds = 60
+const minRefreshSeconds = 15
+const maxRefreshSeconds = 3600
 const numberFormat = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 8 })
 const desktopCooldown = 5 * 60_000
 let stopped = false
 let timer
 let desktopApp = null
 let desktopRetryAt = 0
+
+// Settings are declared in orca-plugin.json under contributes.settings.
+// Values arrive from `settings.get`; sanitize again here so a bad value can
+// never break the refresh loop.
+export function normalizeSettings(raw = {}) {
+  const profileName = typeof raw.profileName === 'string' && raw.profileName.trim()
+    ? raw.profileName.trim()
+    : defaultProfileName
+  let billingUrl = defaultBillingPage
+  if (typeof raw.billingUrl === 'string' && raw.billingUrl.trim()) {
+    try {
+      const parsed = new URL(raw.billingUrl.trim())
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') billingUrl = raw.billingUrl.trim()
+    } catch {}
+  }
+  const refresh = Number(raw.refreshIntervalSeconds)
+  const refreshSeconds = Number.isFinite(refresh)
+    ? Math.min(maxRefreshSeconds, Math.max(minRefreshSeconds, Math.round(refresh)))
+    : defaultRefreshSeconds
+  const desktopFallback = raw.desktopFallback !== false
+  return { profileName, billingUrl, refreshSeconds, desktopFallback }
+}
 
 async function runOrca(args, timeout = 5000) {
   try {
@@ -87,12 +112,13 @@ export async function balanceInPage() {
   return Number.isFinite(total) ? total : null
 }
 
-export async function readWebBalance() {
+export async function readWebBalance(config = {}) {
+  const { profileName = defaultProfileName, billingUrl = defaultBillingPage } = config
   const { tabs = [] } = await runOrca(['tab', 'list', '--worktree', 'all', '--show-profile'])
-  const matches = tabs.filter(tab => tab.profileLabel === profileLabel && tab.url === billingPage)
+  const matches = tabs.filter(tab => tab.profileLabel === profileName && tab.url === billingUrl)
   if (matches.length !== 1) return null
   const { result } = await runOrca([
-    'eval', '--page', matches[0].browserPageId, '--expect-url', billingPage,
+    'eval', '--page', matches[0].browserPageId, '--expect-url', billingUrl,
     '--expression', `(${balanceInPage.toString()})().catch(() => null)`
   ], 18_000)
   if (typeof result === 'number' && Number.isFinite(result) && result >= 0) return result
@@ -180,21 +206,29 @@ export async function readBalance() {
   return null
 }
 
+function setupHint(config) {
+  return isMac
+    ? `在 Orca 中创建名为「${config.profileName}」的独立浏览器配置文件并登录官网，或打开桌面端的套餐与积分页面。`
+    : `在 Orca 中创建名为「${config.profileName}」的独立浏览器配置文件，打开 ${config.billingUrl} 并登录。`
+}
+
 export default async function activate(orca) {
   stopped = false
   const host = orca.host
-  const setupHint = isMac
-    ? '在 Orca 中创建名为「WorkBuddy 积分」的独立浏览器配置文件并登录官网，或打开桌面端的套餐与积分页面。'
-    : '在 Orca 中创建名为「WorkBuddy 积分」的独立浏览器配置文件，打开 https://www.workbuddy.cn/profile/plans-usage 并登录。'
   const { value } = await host.call('storage.get', { key: 'balance' })
   let last = Number.isFinite(value?.balance) && Number.isFinite(value?.readAt) ? value : null
 
   async function refresh() {
+    let delay = defaultRefreshSeconds * 1000
     try {
+      const { settings } = await host.call('settings.get')
+      const config = normalizeSettings(settings)
+      delay = config.refreshSeconds * 1000
+      const hint = setupHint(config)
       let source = 'web'
-      const webBalance = await readWebBalance()
+      const webBalance = await readWebBalance(config)
       let balance = webBalance
-      if (balance === null) {
+      if (balance === null && config.desktopFallback) {
         source = 'desktop'
         balance = await readBalance()
       }
@@ -207,7 +241,7 @@ export default async function activate(orca) {
         await host.call('statusBar.update', {
           id: 'balance',
           text: 'WorkBuddy 积分待读取',
-          tooltip: setupHint
+          tooltip: hint
         })
         return
       }
@@ -217,11 +251,11 @@ export default async function activate(orca) {
         id: 'balance',
         text: `WorkBuddy ${isCached ? '上次 ' : ''}${numberFormat.format(last.balance)} 积分`,
         tooltip: isCached
-          ? `上次读取于 ${readAt}。${setupHint}`
+          ? `上次读取于 ${readAt}。${hint}`
           : `来自 WorkBuddy ${source === 'desktop' ? '桌面端「总剩余积分」' : '官网'}，读取于 ${readAt}。`
       })
     } finally {
-      if (!stopped) timer = setTimeout(() => refresh().catch(() => {}), 60_000)
+      if (!stopped) timer = setTimeout(() => refresh().catch(() => {}), delay)
     }
   }
 

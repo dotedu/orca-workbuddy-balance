@@ -20,7 +20,7 @@ Review the permissions in Orca and confirm to enable the plugin.
 
 This step is identical on every platform and is the plugin's **primary source**: a same-origin request inside Orca's built-in browser tab, with no OS-specific APIs involved.
 
-1. Create an isolated browser profile in Orca named **WorkBuddy 积分**. Use this exact name.
+1. Create an isolated browser profile in Orca named **WorkBuddy 积分**. Use this exact name (configurable in the plugin settings).
 2. In that profile, open [WorkBuddy Plans & Usage](https://www.workbuddy.cn/profile/plans-usage) and sign in to your WorkBuddy account.
 3. Keep that one usage tab open. You can switch back to chat and quit the WorkBuddy desktop app.
 
@@ -41,6 +41,17 @@ orca tab create --profile $profileId --worktree '<workspace-selector>' `
 ```
 
 If the website is unavailable, the plugin can read the balance shown under **Settings → Plans & Credits** in the WorkBuddy desktop app. If both sources are unavailable, the status bar marks the saved balance with **上次** (last read). If the website session expires, sign in again in the same tab.
+
+## Settings
+
+Under **Orca Settings → Plugins → WorkBuddy 积分** you can change:
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| Browser profile | `WorkBuddy 积分` | Isolated Orca browser profile signed in to the website; must match exactly |
+| Billing page URL | `https://www.workbuddy.cn/profile/plans-usage` | WorkBuddy Plans & Usage page to keep open in that profile |
+| Refresh interval (seconds) | `60` | Background refresh interval, 15–3600 seconds; applies on the next refresh |
+| Read WorkBuddy desktop app | On | Try reading the desktop **Settings → Plans & Credits** page when the website tab is unavailable |
 
 ## Platform notes
 
